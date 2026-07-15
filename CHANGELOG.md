@@ -52,5 +52,5 @@ All notable changes and implementation decisions are recorded here.
 - Released in-memory PDF bytes immediately after successful parsing or non-password failures.
 - Corrected generated iOS asset-catalog build settings after launcher-icon generation.
 - Invalidated stale delete undo actions before and after complete data deletion.
-- Replaced parser fixtures derived from a private statement with fully synthetic accounts, payees, references, and amounts.
+- Replaced early parser fixtures with fully synthetic accounts, payees, references, and amounts.
 - Serialized financial writes so complete data deletion always wins over in-flight imports, category edits, deletes, and undo actions.

@@ -42,7 +42,8 @@ void main() {
 
   test('does not match transport brands inside a person name', () {
     final match = categorizer.categorize(
-      description: 'UPI/P2A/444444444444/QUBER EXAMPLE/Payment/CANARA BANK',
+      description:
+          'UPI/P2A/444444444444/QUBER EXAMPLE/Payment/CANARA BANK',
       payee: 'Quber Example',
       direction: TransactionDirection.debit,
     );

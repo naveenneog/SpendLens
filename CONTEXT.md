@@ -21,7 +21,7 @@ Read these files before changing the product:
 - Manual Android validation used an uncommitted local Axis PDF and reconciled exactly with its source statement. No statement file, account identifier, transaction description, or financial amount is stored in this repository.
 - Automated suite: 35 parser, bank registry, categorization, SQLite, controller, privacy, concurrency, and widget tests
 - Release APK: `artifacts\SpendLens-v0.1.0.apk`
-- Release SHA-256: `7A18D7AE66A16CD242E9A3108735EDA71AA41FE8B29B8EB9F9461886F5CE5740`
+- Release SHA-256: `766590E5794ACE9C290C1B9586EECD34A4C22B5D9BB7ECDA7A8D676ADF8B67AC`
 
 ## Architecture
 

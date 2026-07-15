@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+}
+
 android {
     namespace = "com.naveenneog.spend_lens"
     compileSdk = flutter.compileSdkVersion

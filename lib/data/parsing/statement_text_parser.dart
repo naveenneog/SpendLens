@@ -45,8 +45,13 @@ class StatementTextParser {
     multiLine: true,
   );
   static final _accountHint = RegExp(
-    r'(?:ACCOUNT|A/C)(?:\s+NO\.?)?[^A-Z0-9X*]*(?:[X*]+\s*)?(\d{4})\b',
+    r'(?:ACCOUNT|A/C)(?:\s+NO\.?)?[^A-Z0-9X*]*([X*]*\d{4}|\d{6,18})\b',
     caseSensitive: false,
+  );
+  static final _transactionTotalLine = RegExp(
+    r'^\s*TRANSACTION\s+TOTAL[^\r\n]*$',
+    caseSensitive: false,
+    multiLine: true,
   );
   static final _period = RegExp(
     r'FROM\s*:?\s*(\d{2}[-/]\d{2}[-/]\d{4}).{0,40}?TO\s*:?\s*(\d{2}[-/]\d{2}[-/]\d{4})',
@@ -164,17 +169,28 @@ class StatementTextParser {
         ? null
         : transactions.last.balancePaise;
     final closing = declaredClosing ?? lastBalance;
+    final hasCompleteEquation = opening != null && declaredClosing != null;
     final equationMatches =
-        opening == null ||
-        closing == null ||
-        opening + credits - debits == closing;
+        hasCompleteEquation && opening + credits - debits == declaredClosing;
+    final declaredTotalsStatus = _declaredTotalsStatus(
+      normalizedText,
+      debits: debits,
+      credits: credits,
+    );
 
-    if (!equationMatches) {
+    final reconciliationIssues = <String>[
+      if (hasCompleteEquation && !equationMatches)
+        'The opening balance, credits, debits, and closing balance do not reconcile.',
+      if (declaredTotalsStatus == _DeclaredTotalsStatus.mismatched)
+        'The extracted debit and credit totals do not match the statement summary.',
+      if (declaredTotalsStatus == _DeclaredTotalsStatus.malformed)
+        'The statement total line could not be read completely.',
+    ];
+    if (reconciliationIssues.isNotEmpty) {
       warnings.add(
         ParseWarning(
           code: ParseWarningCode.declaredTotalsMismatch,
-          message:
-              'Opening balance + credits - debits does not equal the declared closing balance.',
+          message: reconciliationIssues.join(' '),
         ),
       );
     }
@@ -193,18 +209,33 @@ class StatementTextParser {
       1.0,
       (bankDetection.confidence * 0.2) +
           (matchRatio * 0.6) +
-          (equationMatches ? 0.2 : 0),
+          (equationMatches &&
+                  declaredTotalsStatus != _DeclaredTotalsStatus.mismatched &&
+                  declaredTotalsStatus != _DeclaredTotalsStatus.malformed
+              ? 0.2
+              : 0),
     );
+    final reconciliationVerified =
+        hasCompleteEquation &&
+        equationMatches &&
+        declaredTotalsStatus != _DeclaredTotalsStatus.mismatched &&
+        declaredTotalsStatus != _DeclaredTotalsStatus.malformed;
+    final requiresReview =
+        !reconciliationVerified ||
+        warnings.any(
+          (item) =>
+              item.code == ParseWarningCode.balanceMismatch ||
+              item.code == ParseWarningCode.bankNotDetected,
+        );
     final quality = transactions.length < 2 || confidence < 0.45
         ? ParseQuality.incomplete
-        : warnings.any(
-            (item) =>
-                item.code == ParseWarningCode.balanceMismatch ||
-                item.code == ParseWarningCode.declaredTotalsMismatch,
-          )
+        : requiresReview
         ? ParseQuality.needsReview
         : ParseQuality.verified;
     final accountMatch = _accountHint.firstMatch(normalizedText);
+    final accountDigits = accountMatch
+        ?.group(1)
+        ?.replaceAll(RegExp(r'[^0-9]'), '');
     final periodStart = periodMatch == null
         ? transactions.map((item) => item.date).minOrNull
         : _parseDate(periodMatch.group(1)!);
@@ -227,9 +258,9 @@ class StatementTextParser {
       quality: quality,
       parseConfidence: confidence,
       warnings: List.unmodifiable(warnings),
-      accountHint: accountMatch == null
+      accountHint: accountDigits == null || accountDigits.length < 4
           ? null
-          : '•••• ${accountMatch.group(1)!}',
+          : '•••• ${accountDigits.substring(accountDigits.length - 4)}',
       periodStart: periodStart,
       periodEnd: periodEnd,
     );
@@ -412,6 +443,27 @@ class StatementTextParser {
     return match == null ? null : _parsePaise(match.group(1)!);
   }
 
+  _DeclaredTotalsStatus _declaredTotalsStatus(
+    String text, {
+    required int debits,
+    required int credits,
+  }) {
+    final line = _transactionTotalLine.firstMatch(text)?.group(0);
+    if (line == null) return _DeclaredTotalsStatus.unavailable;
+    final values = _money
+        .allMatches(line)
+        .map((match) => _parsePaise(match.group(0)!))
+        .whereType<int>()
+        .toList(growable: false);
+    if (values.length < 2) return _DeclaredTotalsStatus.malformed;
+    final first = values[values.length - 2];
+    final second = values.last;
+    return (first == debits && second == credits) ||
+            (first == credits && second == debits)
+        ? _DeclaredTotalsStatus.matched
+        : _DeclaredTotalsStatus.mismatched;
+  }
+
   static int? _parsePaise(String value) {
     final negative = value.contains('(') && value.contains(')');
     final numeric = value
@@ -510,3 +562,5 @@ class _InferredTransaction {
   final TransactionDirection direction;
   final bool balanceMatched;
 }
+
+enum _DeclaredTotalsStatus { unavailable, matched, mismatched, malformed }

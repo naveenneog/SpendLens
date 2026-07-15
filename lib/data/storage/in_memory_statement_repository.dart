@@ -20,6 +20,20 @@ class InMemoryStatementRepository implements StatementRepository {
   }
 
   @override
+  Future<void> saveCategoryChanges({
+    required List<StatementAnalysis> statements,
+    String? normalizedMerchant,
+    SpendCategory? merchantCategory,
+  }) async {
+    for (final statement in statements) {
+      _statements[statement.id] = statement;
+    }
+    if (normalizedMerchant != null && merchantCategory != null) {
+      _merchantRules[normalizedMerchant] = merchantCategory;
+    }
+  }
+
+  @override
   Future<void> deleteStatement(String statementId) async {
     _statements.remove(statementId);
   }
@@ -27,6 +41,12 @@ class InMemoryStatementRepository implements StatementRepository {
   @override
   Future<void> clearStatements() async {
     _statements.clear();
+  }
+
+  @override
+  Future<void> clearAllFinancialData() async {
+    _statements.clear();
+    _merchantRules.clear();
   }
 
   @override

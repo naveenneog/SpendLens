@@ -7,6 +7,7 @@ extension TransactionDirectionLabel on TransactionDirection {
 enum SpendCategory {
   transfers,
   loansAndEmi,
+  rentAndHousing,
   cashWithdrawal,
   homeAndHardware,
   foodAndDining,
@@ -31,6 +32,7 @@ extension SpendCategoryLabel on SpendCategory {
   String get label => switch (this) {
     SpendCategory.transfers => 'Transfers',
     SpendCategory.loansAndEmi => 'Loans & EMI',
+    SpendCategory.rentAndHousing => 'Rent & housing',
     SpendCategory.cashWithdrawal => 'Cash withdrawal',
     SpendCategory.homeAndHardware => 'Home & hardware',
     SpendCategory.foodAndDining => 'Food & dining',

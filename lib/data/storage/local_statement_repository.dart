@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../domain/models/statement.dart';
 import '../../domain/models/transaction.dart';
 import '../banks/indian_bank_registry.dart';
+import 'backup_excluder.dart';
 import 'statement_repository.dart';
 
 class LocalStatementRepository implements StatementRepository {
@@ -17,11 +18,26 @@ class LocalStatementRepository implements StatementRepository {
   final DatabaseFactory _factory;
   final String? _databasePath;
   Database? _database;
+  Future<Database>? _openingDatabase;
 
   Future<Database> get _db async {
     final existing = _database;
     if (existing != null) return existing;
+    final opening = _openingDatabase;
+    if (opening != null) return opening;
 
+    final future = _openDatabase();
+    _openingDatabase = future;
+    try {
+      final database = await future;
+      _database = database;
+      return database;
+    } finally {
+      _openingDatabase = null;
+    }
+  }
+
+  Future<Database> _openDatabase() async {
     final resolvedPath =
         _databasePath ??
         path.join(await getDatabasesPath(), 'spend_lens.sqlite');
@@ -56,7 +72,7 @@ class LocalStatementRepository implements StatementRepository {
         },
       ),
     );
-    _database = database;
+    await NativeBackupExcluder.excludeDatabasePath(resolvedPath);
     return database;
   }
 
@@ -84,13 +100,36 @@ class LocalStatementRepository implements StatementRepository {
   @override
   Future<void> saveStatement(StatementAnalysis statement) async {
     final db = await _db;
-    await db.insert('statements', {
-      'id': statement.id,
-      'imported_at': statement.importedAt.millisecondsSinceEpoch,
-      'bank_name': statement.bank?.name,
-      'file_name': statement.fileName,
-      'analysis_json': jsonEncode(statement.toJson()),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'statements',
+      _statementValues(statement),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> saveCategoryChanges({
+    required List<StatementAnalysis> statements,
+    String? normalizedMerchant,
+    SpendCategory? merchantCategory,
+  }) async {
+    final db = await _db;
+    await db.transaction((transaction) async {
+      for (final statement in statements) {
+        await transaction.insert(
+          'statements',
+          _statementValues(statement),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      if (normalizedMerchant != null && merchantCategory != null) {
+        await transaction.insert('merchant_rules', {
+          'merchant_key': normalizedMerchant,
+          'category': merchantCategory.name,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   @override
@@ -103,6 +142,15 @@ class LocalStatementRepository implements StatementRepository {
   Future<void> clearStatements() async {
     final db = await _db;
     await db.delete('statements');
+  }
+
+  @override
+  Future<void> clearAllFinancialData() async {
+    final db = await _db;
+    await db.transaction((transaction) async {
+      await transaction.delete('statements');
+      await transaction.delete('merchant_rules');
+    });
   }
 
   @override
@@ -166,6 +214,15 @@ class LocalStatementRepository implements StatementRepository {
   Future<void> close() async {
     final database = _database;
     _database = null;
+    _openingDatabase = null;
     await database?.close();
   }
+
+  Map<String, Object?> _statementValues(StatementAnalysis statement) => {
+    'id': statement.id,
+    'imported_at': statement.importedAt.millisecondsSinceEpoch,
+    'bank_name': statement.bank?.name,
+    'file_name': statement.fileName,
+    'analysis_json': jsonEncode(statement.toJson()),
+  };
 }

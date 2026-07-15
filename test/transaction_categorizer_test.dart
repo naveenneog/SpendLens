@@ -39,4 +39,38 @@ void main() {
       SpendCategory.transfers,
     );
   });
+
+  test('does not match transport brands inside a person name', () {
+    final match = categorizer.categorize(
+      description: 'UPI/P2A/444444444444/QUBER EXAMPLE/Payment/CANARA BANK',
+      payee: 'Quber Example',
+      direction: TransactionDirection.debit,
+    );
+
+    expect(match.category, SpendCategory.transfers);
+  });
+
+  test('recognizes rent and property payments as housing', () {
+    final match = categorizer.categorize(
+      description: 'CLG/SUNRISE PROPERTIES/ICICI BANKING',
+      payee: 'Sunrise Properties',
+      direction: TransactionDirection.debit,
+    );
+
+    expect(match.category, SpendCategory.rentAndHousing);
+  });
+
+  test('recognizes NEFT and RTGS delimiter-based transfers', () {
+    for (final description in const [
+      'NEFT/BANKREF123/RECIPIENT/BANK',
+      'RTGS/BANKREF456/RECIPIENT/BANK',
+    ]) {
+      final match = categorizer.categorize(
+        description: description,
+        payee: 'Recipient',
+        direction: TransactionDirection.debit,
+      );
+      expect(match.category, SpendCategory.transfers);
+    }
+  });
 }

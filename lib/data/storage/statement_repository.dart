@@ -6,9 +6,17 @@ abstract interface class StatementRepository {
 
   Future<void> saveStatement(StatementAnalysis statement);
 
+  Future<void> saveCategoryChanges({
+    required List<StatementAnalysis> statements,
+    String? normalizedMerchant,
+    SpendCategory? merchantCategory,
+  });
+
   Future<void> deleteStatement(String statementId);
 
   Future<void> clearStatements();
+
+  Future<void> clearAllFinancialData();
 
   Future<Map<String, SpendCategory>> loadMerchantRules();
 

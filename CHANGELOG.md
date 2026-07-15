@@ -15,6 +15,8 @@ All notable changes and implementation decisions are recorded here.
 - Added offline native PDF text extraction using PDFBox-Android and Apple PDFKit, including password and image-only PDF handling.
 - Added explainable keyword categorization with user merchant-rule overrides.
 - Added parser, categorization, and bank-registry regression tests.
+- Added local SQLite persistence for statements, edited transactions, merchant rules, onboarding, theme, and large-spend preferences.
+- Added in-memory and SQLite repository implementations with round-trip regression coverage.
 
 ### Decisions
 

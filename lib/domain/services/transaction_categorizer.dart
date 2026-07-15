@@ -69,6 +69,7 @@ class TransactionCategorizer {
       ],
       SpendCategory.medical: [
         'MEDICAL',
+        'MEDICALS',
         'PHARMACY',
         'HOSPITAL',
         'CLINIC',
@@ -135,6 +136,12 @@ class TransactionCategorizer {
         'MORTGAGE',
         'ECS DEBIT',
       ],
+      SpendCategory.rentAndHousing: [
+        'RENT',
+        'PROPERTIES',
+        'APARTMENT',
+        'HOUSING',
+      ],
       SpendCategory.insurance: [
         'INSURANCE',
         'LIC ',
@@ -200,8 +207,8 @@ class TransactionCategorizer {
     if (_containsAny(text, const [
       'UPI/P2A',
       'IMPS/P2A',
-      'NEFT/',
-      'RTGS/',
+      'NEFT',
+      'RTGS',
       'FUND TRANSFER',
     ])) {
       return const CategoryMatch(SpendCategory.transfers, 0.78);
@@ -243,8 +250,19 @@ class TransactionCategorizer {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
-  bool _containsAny(String text, List<String> keywords) =>
-      keywords.any(text.contains);
+  bool _containsAny(String text, List<String> keywords) {
+    return keywords.any((keyword) {
+      final tokens = keyword
+          .trim()
+          .split(RegExp(r'\s+'))
+          .map(RegExp.escape)
+          .join(r'\s+');
+      return RegExp(
+        '(?<![A-Z0-9])$tokens(?![A-Z0-9])',
+        caseSensitive: false,
+      ).hasMatch(text);
+    });
+  }
 
   String _cleanPayee(String value) {
     final cleaned = value

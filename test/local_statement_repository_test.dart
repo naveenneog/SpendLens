@@ -62,6 +62,21 @@ void main() {
     );
   });
 
+  test(
+    'serializes concurrent first access through one database open',
+    () async {
+      final results = await Future.wait([
+        repository.loadStatements(),
+        repository.loadMerchantRules(),
+        repository.readSetting('theme_preference'),
+      ]).timeout(const Duration(seconds: 3));
+
+      expect(results[0], isEmpty);
+      expect(results[1], isEmpty);
+      expect(results[2], isNull);
+    },
+  );
+
   test('persists merchant rules and settings', () async {
     await repository.saveMerchantRule('LOCAL SHOP', SpendCategory.groceries);
     expect(
@@ -81,6 +96,40 @@ void main() {
     expect(loaded.hasCompletedOnboarding, isTrue);
     expect(loaded.themePreference, ThemePreference.dark);
     expect(loaded.largeSpendThresholdPaise, 750000);
+  });
+
+  test('commits category edits and merchant rules together', () async {
+    const parser = StatementTextParser();
+    final statement = parser.parse(
+      text: axisStatementText,
+      fileName: 'axis.pdf',
+    );
+    final target = statement.transactions.first;
+    final changed = statement.copyWith(
+      transactions: [
+        target.copyWith(
+          category: SpendCategory.shopping,
+          categoryConfidence: 1,
+          userEdited: true,
+        ),
+        ...statement.transactions.skip(1),
+      ],
+    );
+
+    await repository.saveCategoryChanges(
+      statements: [changed],
+      normalizedMerchant: 'TEST MERCHANT',
+      merchantCategory: SpendCategory.shopping,
+    );
+
+    expect(
+      (await repository.loadStatements()).single.transactions.first.category,
+      SpendCategory.shopping,
+    );
+    expect(
+      await repository.loadMerchantRules(),
+      containsPair('TEST MERCHANT', SpendCategory.shopping),
+    );
   });
 
   test(
@@ -103,4 +152,19 @@ void main() {
       expect(await repository.loadStatements(), isEmpty);
     },
   );
+
+  test('clears statements and merchant rules in one operation', () async {
+    const parser = StatementTextParser();
+    final statement = parser.parse(
+      text: axisStatementText,
+      fileName: 'axis.pdf',
+    );
+    await repository.saveStatement(statement);
+    await repository.saveMerchantRule('CAFE', SpendCategory.foodAndDining);
+
+    await repository.clearAllFinancialData();
+
+    expect(await repository.loadStatements(), isEmpty);
+    expect(await repository.loadMerchantRules(), isEmpty);
+  });
 }

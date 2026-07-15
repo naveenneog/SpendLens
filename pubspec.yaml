@@ -38,6 +38,8 @@ dependencies:
   collection: ^1.19.1
   sqflite: ^2.4.3
   path: ^1.9.1
+  fl_chart: ^1.2.0
+  synchronized: ^3.4.1
 
 dev_dependencies:
   flutter_test:
@@ -50,6 +52,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.2
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -92,3 +96,26 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon/spendlens.png
+  adaptive_icon_background: "#B31413"
+  adaptive_icon_foreground: assets/icon/spendlens-foreground.png
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#B31413"
+  color_dark: "#020202"
+  image: assets/icon/spendlens-foreground.png
+  image_dark: assets/icon/spendlens-foreground.png
+  android_gravity: center
+  ios_content_mode: center
+  android_12:
+    color: "#B31413"
+    color_dark: "#020202"
+    image: assets/icon/spendlens-foreground.png
+    image_dark: assets/icon/spendlens-foreground.png
+    icon_background_color: "#B31413"
+    icon_background_color_dark: "#020202"

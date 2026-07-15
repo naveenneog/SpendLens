@@ -1,0 +1,512 @@
+import 'dart:math';
+
+import 'package:collection/collection.dart';
+import 'package:intl/intl.dart';
+
+import '../../domain/models/statement.dart';
+import '../../domain/models/transaction.dart';
+import '../../domain/services/transaction_categorizer.dart';
+import '../banks/bank_detector.dart';
+
+class StatementParseException implements Exception {
+  const StatementParseException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class StatementTextParser {
+  const StatementTextParser({
+    this.bankDetector = const BankDetector(),
+    this.categorizer = const TransactionCategorizer(),
+  });
+
+  final BankDetector bankDetector;
+  final TransactionCategorizer categorizer;
+
+  static final _dateAtStart = RegExp(
+    r'^\s*(\d{2}[-/]\d{2}[-/]\d{2,4}|\d{2}[-\s](?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[-\s]\d{2,4}|\d{4}-\d{2}-\d{2})\b(.*)$',
+    caseSensitive: false,
+  );
+  static final _money = RegExp(
+    r'(?<!\d)(?:₹\s*)?\(?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:CR|DR))?(?!\d)',
+    caseSensitive: false,
+  );
+  static final _openingBalance = RegExp(
+    r'^\s*OPENING\s+BALANCE[^\d₹(\r\n]*((?:₹\s*)?\(?[\d,]+\.\d{2}\)?)',
+    caseSensitive: false,
+    multiLine: true,
+  );
+  static final _closingBalance = RegExp(
+    r'^\s*CLOSING\s+BALANCE[^\d₹(\r\n]*((?:₹\s*)?\(?[\d,]+\.\d{2}\)?)',
+    caseSensitive: false,
+    multiLine: true,
+  );
+  static final _accountHint = RegExp(
+    r'(?:ACCOUNT|A/C)(?:\s+NO\.?)?[^A-Z0-9X*]*(?:[X*]+\s*)?(\d{4})\b',
+    caseSensitive: false,
+  );
+  static final _period = RegExp(
+    r'FROM\s*:?\s*(\d{2}[-/]\d{2}[-/]\d{4}).{0,40}?TO\s*:?\s*(\d{2}[-/]\d{2}[-/]\d{4})',
+    caseSensitive: false,
+  );
+
+  StatementAnalysis parse({
+    required String text,
+    required String fileName,
+    Map<String, SpendCategory> merchantRules = const {},
+    DateTime? importedAt,
+  }) {
+    final normalizedText = text
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceAll('\u00a0', ' ');
+    if (normalizedText.trim().length < 40) {
+      throw const StatementParseException(
+        'No readable statement text was found. The PDF may contain only images.',
+      );
+    }
+
+    final bankDetection = bankDetector.detect(normalizedText);
+    final opening = _firstMoney(_openingBalance, normalizedText);
+    final declaredClosing = _firstMoney(_closingBalance, normalizedText);
+    final periodMatch = _period.firstMatch(normalizedText);
+    final warnings = <ParseWarning>[];
+    final candidates = _extractCandidates(normalizedText);
+
+    if (candidates.isEmpty) {
+      throw const StatementParseException(
+        'No transaction rows with a date, amount, and balance were found.',
+      );
+    }
+    if (!bankDetection.isDetected) {
+      warnings.add(
+        const ParseWarning(
+          code: ParseWarningCode.bankNotDetected,
+          message:
+              'The bank name was not detected. A generic statement layout was used.',
+        ),
+      );
+    }
+    if (opening == null) {
+      warnings.add(
+        const ParseWarning(
+          code: ParseWarningCode.openingBalanceMissing,
+          message:
+              'Opening balance was not found, so the first transaction needs review.',
+        ),
+      );
+    }
+    if (declaredClosing == null) {
+      warnings.add(
+        const ParseWarning(
+          code: ParseWarningCode.closingBalanceMissing,
+          message: 'Closing balance was not found in the statement summary.',
+        ),
+      );
+    }
+
+    final chronological = _chronological(candidates);
+    var previousBalance = opening;
+    var matchedBalanceSteps = 0;
+    final transactions = <BankTransaction>[];
+
+    for (var index = 0; index < chronological.length; index++) {
+      final row = chronological[index];
+      final inferred = _inferTransaction(row, previousBalance);
+      final id = '${row.date.millisecondsSinceEpoch}-$index';
+      final payee = categorizer.extractPayee(row.description);
+      final category = categorizer.categorize(
+        description: row.description,
+        payee: payee,
+        direction: inferred.direction,
+        merchantRules: merchantRules,
+      );
+
+      if (inferred.balanceMatched) {
+        matchedBalanceSteps++;
+      } else {
+        warnings.add(
+          ParseWarning(
+            code: ParseWarningCode.balanceMismatch,
+            message:
+                'Could not match ${_formatPaise(inferred.amountPaise)} to the balance sequence.',
+            transactionId: id,
+          ),
+        );
+      }
+
+      transactions.add(
+        BankTransaction(
+          id: id,
+          date: row.date,
+          description: row.description,
+          payee: payee,
+          amountPaise: inferred.amountPaise,
+          direction: inferred.direction,
+          balancePaise: row.balancePaise,
+          category: category.category,
+          categoryConfidence: category.confidence,
+        ),
+      );
+      previousBalance = row.balancePaise;
+    }
+
+    final debits = transactions
+        .where((item) => item.direction == TransactionDirection.debit)
+        .fold(0, (sum, item) => sum + item.amountPaise);
+    final credits = transactions
+        .where((item) => item.direction == TransactionDirection.credit)
+        .fold(0, (sum, item) => sum + item.amountPaise);
+    final lastBalance = transactions.isEmpty
+        ? null
+        : transactions.last.balancePaise;
+    final closing = declaredClosing ?? lastBalance;
+    final equationMatches =
+        opening == null ||
+        closing == null ||
+        opening + credits - debits == closing;
+
+    if (!equationMatches) {
+      warnings.add(
+        ParseWarning(
+          code: ParseWarningCode.declaredTotalsMismatch,
+          message:
+              'Opening balance + credits - debits does not equal the declared closing balance.',
+        ),
+      );
+    }
+    if (transactions.length < 2) {
+      warnings.add(
+        const ParseWarning(
+          code: ParseWarningCode.lowTransactionCount,
+          message:
+              'Only one transaction was found. Confirm that all statement pages were imported.',
+        ),
+      );
+    }
+
+    final matchRatio = matchedBalanceSteps / max(1, transactions.length);
+    final confidence = min(
+      1.0,
+      (bankDetection.confidence * 0.2) +
+          (matchRatio * 0.6) +
+          (equationMatches ? 0.2 : 0),
+    );
+    final quality = transactions.length < 2 || confidence < 0.45
+        ? ParseQuality.incomplete
+        : warnings.any(
+            (item) =>
+                item.code == ParseWarningCode.balanceMismatch ||
+                item.code == ParseWarningCode.declaredTotalsMismatch,
+          )
+        ? ParseQuality.needsReview
+        : ParseQuality.verified;
+    final accountMatch = _accountHint.firstMatch(normalizedText);
+    final periodStart = periodMatch == null
+        ? transactions.map((item) => item.date).minOrNull
+        : _parseDate(periodMatch.group(1)!);
+    final periodEnd = periodMatch == null
+        ? transactions.map((item) => item.date).maxOrNull
+        : _parseDate(periodMatch.group(2)!);
+    final analysisId =
+        '${DateTime.now().microsecondsSinceEpoch}-${fileName.hashCode.abs()}';
+
+    return StatementAnalysis(
+      id: analysisId,
+      fileName: fileName,
+      bank: bankDetection.bank,
+      importedAt: importedAt ?? DateTime.now(),
+      transactions: List.unmodifiable(transactions.reversed),
+      openingBalancePaise: opening,
+      closingBalancePaise: closing,
+      totalDebitsPaise: debits,
+      totalCreditsPaise: credits,
+      quality: quality,
+      parseConfidence: confidence,
+      warnings: List.unmodifiable(warnings),
+      accountHint: accountMatch == null
+          ? null
+          : '•••• ${accountMatch.group(1)!}',
+      periodStart: periodStart,
+      periodEnd: periodEnd,
+    );
+  }
+
+  List<_CandidateRow> _extractCandidates(String text) {
+    final result = <_CandidateRow>[];
+    final pending = <String>[];
+    _PartialRow? partial;
+    var insideTransactions = false;
+
+    for (final rawLine in text.split('\n')) {
+      final line = rawLine.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (line.isEmpty) continue;
+      final upper = line.toUpperCase();
+
+      if (_isTransactionHeader(upper)) {
+        insideTransactions = true;
+        pending.clear();
+        continue;
+      }
+      if (_isFooter(upper)) {
+        partial = null;
+        pending.clear();
+        insideTransactions = false;
+        continue;
+      }
+      if (upper.startsWith('OPENING BALANCE')) {
+        insideTransactions = true;
+        pending.clear();
+        continue;
+      }
+
+      final dateMatch = _dateAtStart.firstMatch(line);
+      if (dateMatch != null) {
+        if (partial != null) {
+          final completed = _candidateFrom(
+            partial.date,
+            partial.content.toString(),
+          );
+          if (completed != null) result.add(completed);
+          partial = null;
+        }
+
+        final date = _parseDate(dateMatch.group(1)!);
+        if (date == null) continue;
+        final rest = dateMatch.group(2)!.trim();
+        final combined = [
+          if (insideTransactions && pending.isNotEmpty) ...pending,
+          rest,
+        ].where((part) => part.isNotEmpty).join(' ');
+        pending.clear();
+
+        final candidate = _candidateFrom(date, combined);
+        if (candidate != null) {
+          result.add(candidate);
+          insideTransactions = true;
+        } else {
+          partial = _PartialRow(date, StringBuffer(combined));
+          insideTransactions = true;
+        }
+        continue;
+      }
+
+      if (partial != null) {
+        partial.content.write(' $line');
+        final candidate = _candidateFrom(
+          partial.date,
+          partial.content.toString(),
+        );
+        if (candidate != null) {
+          result.add(candidate);
+          partial = null;
+        }
+        continue;
+      }
+
+      if (insideTransactions && !_isNoise(upper)) {
+        pending.add(line);
+        if (pending.length > 4) pending.removeAt(0);
+      }
+    }
+
+    if (partial != null) {
+      final candidate = _candidateFrom(
+        partial.date,
+        partial.content.toString(),
+      );
+      if (candidate != null) result.add(candidate);
+    }
+    return result;
+  }
+
+  _CandidateRow? _candidateFrom(DateTime date, String content) {
+    final matches = _money.allMatches(content).toList(growable: false);
+    if (matches.length < 2) return null;
+
+    final values = matches
+        .map((match) => _parsePaise(match.group(0)!))
+        .whereType<int>()
+        .toList(growable: false);
+    if (values.length < 2) return null;
+
+    final description = content
+        .substring(0, matches.first.start)
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (description.isEmpty || _isNoise(description.toUpperCase())) {
+      return null;
+    }
+
+    return _CandidateRow(
+      date: date,
+      description: description,
+      amountCandidatesPaise: values.sublist(0, values.length - 1),
+      balancePaise: values.last,
+      rawContent: content,
+    );
+  }
+
+  List<_CandidateRow> _chronological(List<_CandidateRow> rows) {
+    final firstDistinct = rows.firstWhereOrNull(
+      (item) => item.date != rows.first.date,
+    );
+    if (firstDistinct != null && firstDistinct.date.isBefore(rows.first.date)) {
+      return rows.reversed.toList(growable: false);
+    }
+    return rows;
+  }
+
+  _InferredTransaction _inferTransaction(
+    _CandidateRow row,
+    int? previousBalance,
+  ) {
+    if (previousBalance != null) {
+      final delta = row.balancePaise - previousBalance;
+      if (delta != 0) {
+        final amount = delta.abs();
+        final matched = row.amountCandidatesPaise.any(
+          (candidate) => (candidate - amount).abs() <= 1,
+        );
+        return _InferredTransaction(
+          amountPaise: amount,
+          direction: delta > 0
+              ? TransactionDirection.credit
+              : TransactionDirection.debit,
+          balanceMatched: matched,
+        );
+      }
+    }
+
+    final amount =
+        row.amountCandidatesPaise
+            .where((candidate) => candidate > 0)
+            .firstOrNull ??
+        0;
+    return _InferredTransaction(
+      amountPaise: amount,
+      direction: _explicitDirection(row.rawContent),
+      balanceMatched: previousBalance == null,
+    );
+  }
+
+  TransactionDirection _explicitDirection(String value) {
+    final upper = value.toUpperCase();
+    if (RegExp(r'\bCR\b').hasMatch(upper) ||
+        upper.contains('SALARY') ||
+        upper.contains('INTEREST PAID') ||
+        upper.contains('REFUND') ||
+        upper.contains('REVERSAL') ||
+        upper.contains('PUR REV') ||
+        upper.contains('CASH DEPOSIT')) {
+      return TransactionDirection.credit;
+    }
+    return TransactionDirection.debit;
+  }
+
+  int? _firstMoney(RegExp pattern, String text) {
+    final match = pattern.firstMatch(text);
+    return match == null ? null : _parsePaise(match.group(1)!);
+  }
+
+  static int? _parsePaise(String value) {
+    final negative = value.contains('(') && value.contains(')');
+    final numeric = value
+        .replaceAll(RegExp(r'[₹,\s()]'), '')
+        .replaceAll(RegExp(r'(?:CR|DR)$', caseSensitive: false), '');
+    final amount = double.tryParse(numeric);
+    if (amount == null) return null;
+    final paise = (amount * 100).round();
+    return negative ? -paise : paise;
+  }
+
+  static DateTime? _parseDate(String value) {
+    const formats = [
+      'dd-MM-yyyy',
+      'dd/MM/yyyy',
+      'dd-MM-yy',
+      'dd/MM/yy',
+      'dd-MMM-yyyy',
+      'dd MMM yyyy',
+      'dd-MMM-yy',
+      'dd MMM yy',
+      'yyyy-MM-dd',
+    ];
+    for (final format in formats) {
+      try {
+        return DateFormat(format, 'en_US').parseStrict(value.toUpperCase());
+      } on FormatException {
+        // Try the next known bank-statement format.
+      }
+    }
+    return null;
+  }
+
+  bool _isTransactionHeader(String upper) =>
+      (upper.contains('TRAN DATE') ||
+          upper.contains('TXN DATE') ||
+          upper.contains('TRANSACTION DATE') ||
+          upper.startsWith('DATE ')) &&
+      (upper.contains('BALANCE') ||
+          upper.contains('DEBIT') ||
+          upper.contains('WITHDRAWAL'));
+
+  bool _isFooter(String upper) =>
+      upper.startsWith('TRANSACTION TOTAL') ||
+      upper.startsWith('CLOSING BALANCE') ||
+      upper.contains('END OF STATEMENT') ||
+      upper.startsWith('LEGENDS :') ||
+      upper.startsWith('UNLESS THE CONSTITUENT');
+
+  bool _isNoise(String upper) =>
+      upper.startsWith('PAGE ') ||
+      upper.contains('CUSTOMER ID') ||
+      upper.contains('REGISTERED MOBILE') ||
+      upper.contains('REGISTERED EMAIL') ||
+      upper.contains('IFSC CODE') ||
+      upper.contains('MICR CODE') ||
+      upper.contains('NOMINEE REGISTERED') ||
+      upper.contains('BRANCH ADDRESS') ||
+      upper.contains('CURRENCY:');
+
+  String _formatPaise(int paise) =>
+      NumberFormat.currency(locale: 'en_IN', symbol: '₹').format(paise / 100);
+}
+
+class _PartialRow {
+  _PartialRow(this.date, this.content);
+
+  final DateTime date;
+  final StringBuffer content;
+}
+
+class _CandidateRow {
+  const _CandidateRow({
+    required this.date,
+    required this.description,
+    required this.amountCandidatesPaise,
+    required this.balancePaise,
+    required this.rawContent,
+  });
+
+  final DateTime date;
+  final String description;
+  final List<int> amountCandidatesPaise;
+  final int balancePaise;
+  final String rawContent;
+}
+
+class _InferredTransaction {
+  const _InferredTransaction({
+    required this.amountPaise,
+    required this.direction,
+    required this.balanceMatched,
+  });
+
+  final int amountPaise;
+  final TransactionDirection direction;
+  final bool balanceMatched;
+}

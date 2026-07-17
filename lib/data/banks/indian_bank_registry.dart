@@ -2,7 +2,7 @@ import '../../domain/models/bank.dart';
 
 abstract final class IndianBankRegistry {
   static const sourceUrl = 'https://www.rbi.org.in/scripts/banklinks.aspx';
-  static const sourceCheckedOn = '2026-07-15';
+  static const sourceCheckedOn = '2026-07-17';
   static const sourcePageUpdatedOn = '2026-07-13';
 
   static const banks = <IndianBank>[
@@ -277,9 +277,13 @@ abstract final class IndianBankRegistry {
     ),
     IndianBank(
       id: 'north-east-small-finance-bank',
-      name: 'North East Small Finance Bank Ltd',
+      name: 'Slice Small Finance Bank Limited',
       category: BankCategory.smallFinance,
-      aliases: ['North East Small finance Bank'],
+      aliases: [
+        'Slice Small Finance Bank',
+        'North East Small Finance Bank Ltd',
+        'North East Small finance Bank',
+      ],
       ifscPrefixes: ['NESF'],
     ),
     IndianBank(

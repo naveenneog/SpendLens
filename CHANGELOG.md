@@ -2,7 +2,7 @@
 
 All notable changes and implementation decisions are recorded here.
 
-## Unreleased
+## 0.2.0 - 2026-07-17
 
 ### Added
 
@@ -29,6 +29,13 @@ All notable changes and implementation decisions are recorded here.
 - Added sanitized internal error reporting so malformed local data cannot print transaction content.
 - Added bounded Android PDF reads to enforce the 25 MB limit before memory allocation.
 - Added Android R8 rules required for release builds with PDFBox.
+- Added a responsive zero-retention GitHub Pages analyzer under `docs/`.
+- Self-hosted PDF.js and locked authored browser connections with CSP `connect-src 'none'`.
+- Added browser PDF drag/drop, password handling, explicit clearing, inactivity clearing, editable in-memory categories, charts, filters, and mobile transaction reflow.
+- Added a generated 78-bank web registry sourced from the Dart registry.
+- Added fully synthetic plain and password-protected PDF fixtures.
+- Added a repeatable Android emulator smoke harness.
+- Added static web privacy verification and browser QA for real/local PDFs, encrypted PDFs, clearing, keyboard access, mobile layouts, and 200% text reflow.
 
 ### Decisions
 
@@ -54,3 +61,7 @@ All notable changes and implementation decisions are recorded here.
 - Invalidated stale delete undo actions before and after complete data deletion.
 - Replaced early parser fixtures with fully synthetic accounts, payees, references, and amounts.
 - Serialized financial writes so complete data deletion always wins over in-flight imports, category edits, deletes, and undo actions.
+- Preserved `DR`, leading-minus, and zero-crossing overdraft balances in both APK and web parsers.
+- Validated declared debit/credit totals using the detected statement column order.
+- Updated North East Small Finance Bank detection to the current Slice Small Finance Bank name while retaining former-name aliases.
+- Split dark-theme interactive foreground and filled-action colors to preserve contrast.

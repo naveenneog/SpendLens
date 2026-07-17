@@ -42,8 +42,7 @@ void main() {
 
   test('does not match transport brands inside a person name', () {
     final match = categorizer.categorize(
-      description:
-          'UPI/P2A/444444444444/QUBER EXAMPLE/Payment/CANARA BANK',
+      description: 'UPI/P2A/444444444444/QUBER EXAMPLE/Payment/CANARA BANK',
       payee: 'Quber Example',
       direction: TransactionDirection.debit,
     );
@@ -73,5 +72,15 @@ void main() {
       );
       expect(match.category, SpendCategory.transfers);
     }
+  });
+
+  test('recognizes a standalone mart merchant as groceries', () {
+    final match = categorizer.categorize(
+      description: 'UPI/P2M/100/GREEN MART/Payment',
+      payee: 'Green Mart',
+      direction: TransactionDirection.debit,
+    );
+
+    expect(match.category, SpendCategory.groceries);
   });
 }

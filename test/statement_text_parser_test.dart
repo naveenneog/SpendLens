@@ -91,4 +91,77 @@ void main() {
       ]),
     );
   });
+
+  test('preserves DR and leading-minus overdraft balances', () {
+    const cases = [
+      (
+        statement: '''
+AXIS BANK LTD
+Tran Date Particulars Debit Credit Balance
+OPENING BALANCE 1000.00 DR
+CASH DEPOSIT
+01-07-2026 DEPOSIT 500.00 500.00 DR
+ATM CASH WITHDRAWAL
+02-07-2026 WITHDRAWAL 200.00 700.00 DR
+TRANSACTION TOTAL 200.00 500.00
+CLOSING BALANCE 700.00 DR
+''',
+        opening: -100000,
+        closing: -70000,
+        directions: [TransactionDirection.credit, TransactionDirection.debit],
+      ),
+      (
+        statement: '''
+AXIS BANK LTD
+Tran Date Particulars Debit Credit Balance
+OPENING BALANCE -100.00
+ATM CASH WITHDRAWAL
+01-07-2026 WITHDRAWAL 25.00 -125.00
+CASH DEPOSIT
+02-07-2026 DEPOSIT 20.00 -105.00
+TRANSACTION TOTAL 25.00 20.00
+CLOSING BALANCE -105.00
+''',
+        opening: -10000,
+        closing: -10500,
+        directions: [TransactionDirection.debit, TransactionDirection.credit],
+      ),
+    ];
+
+    for (final testCase in cases) {
+      final analysis = parser.parse(
+        text: testCase.statement,
+        fileName: 'synthetic-overdraft.pdf',
+      );
+
+      expect(analysis.quality, ParseQuality.verified);
+      expect(
+        analysis.transactions.reversed.map((item) => item.direction).toList(),
+        testCase.directions,
+      );
+      expect(analysis.openingBalancePaise, testCase.opening);
+      expect(analysis.closingBalancePaise, testCase.closing);
+    }
+  });
+
+  test('validates credit-first declared total columns', () {
+    const statement = '''
+HDFC BANK
+Date Narration Deposit Withdrawal Balance
+OPENING BALANCE 1000.00
+01-07-2026 SALARY CREDIT 500.00 0.00 1500.00
+02-07-2026 ATM WITHDRAWAL 0.00 200.00 1300.00
+TRANSACTION TOTAL 500.00 200.00
+CLOSING BALANCE 1300.00
+''';
+
+    final analysis = parser.parse(
+      text: statement,
+      fileName: 'synthetic-credit-first.pdf',
+    );
+
+    expect(analysis.quality, ParseQuality.verified);
+    expect(analysis.totalDebitsPaise, 20000);
+    expect(analysis.totalCreditsPaise, 50000);
+  });
 }

@@ -30,7 +30,8 @@ The source palette is expressed in OKLCH. Flutter theme colors are sRGB conversi
 - Surface container: `oklch(0.19 0.008 28.3)`
 - Ink: `oklch(0.94 0.006 28.3)`
 - Muted ink: `oklch(0.70 0.012 28.3)`
-- Primary: `oklch(0.70 0.155 28.3)`
+- Interactive primary: `oklch(0.70 0.155 28.3)`
+- Filled action background: `oklch(0.489 0.190 28.3)`
 - Accent: `oklch(0.76 0.10 220)`
 - Success: `oklch(0.72 0.12 155)`
 - Warning: `oklch(0.80 0.12 78)`
@@ -113,4 +114,3 @@ Copy is calm and specific:
 - Prefer “We could not match ₹320.00 to the balance sequence” over “Invalid data”
 - Prefer “Stored only on this device” over vague security claims
 - Avoid praise, shame, streaks, scores, and alarmist overspending language
-

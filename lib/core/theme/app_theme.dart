@@ -7,7 +7,6 @@ abstract final class AppTheme {
   static const _primary = Color(0xFFB31413);
   static const _accent = Color(0xFF008FAF);
   static const _success = Color(0xFF0D844C);
-  static const _warning = Color(0xFFD49824);
   static const _error = Color(0xFFBE241F);
 
   static ThemeData get light {
@@ -40,7 +39,7 @@ abstract final class AppTheme {
           dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
         ).copyWith(
           primary: const Color(0xFFEF7466),
-          onPrimary: Colors.white,
+          onPrimary: const Color(0xFF310303),
           secondary: const Color(0xFF5FC0DD),
           onSecondary: const Color(0xFF001F27),
           surface: const Color(0xFF020202),
@@ -114,6 +113,10 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: scheme.brightness == Brightness.dark
+              ? _primary
+              : scheme.primary,
+          foregroundColor: Colors.white,
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -171,8 +174,15 @@ abstract final class AppTheme {
     return Color.lerp(color, Colors.white, 0.28)!;
   }
 
-  static Color get success => _success;
-  static Color get warning => _warning;
+  static Color successFor(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFF73DDA4)
+      : const Color(0xFF0A6E3E);
+
+  static Color warningFor(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFFFFD27A)
+      : const Color(0xFF744800);
 }
 
 const tabularFigures = [FontFeature.tabularFigures()];

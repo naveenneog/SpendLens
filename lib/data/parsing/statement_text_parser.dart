@@ -31,16 +31,16 @@ class StatementTextParser {
     caseSensitive: false,
   );
   static final _money = RegExp(
-    r'(?<!\d)(?:₹\s*)?\(?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:CR|DR))?(?!\d)',
+    r'(?<!\d)(?:[-−]\s*)?(?:₹\s*)?\(?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:CR|DR))?(?!\d)',
     caseSensitive: false,
   );
   static final _openingBalance = RegExp(
-    r'^\s*OPENING\s+BALANCE[^\d₹(\r\n]*((?:₹\s*)?\(?[\d,]+\.\d{2}\)?)',
+    r'^\s*OPENING\s+BALANCE[^\d₹(−\-\r\n]*((?:[-−]\s*)?(?:₹\s*)?\(?[\d,]+\.\d{2}\)?(?:\s*(?:CR|DR))?)',
     caseSensitive: false,
     multiLine: true,
   );
   static final _closingBalance = RegExp(
-    r'^\s*CLOSING\s+BALANCE[^\d₹(\r\n]*((?:₹\s*)?\(?[\d,]+\.\d{2}\)?)',
+    r'^\s*CLOSING\s+BALANCE[^\d₹(−\-\r\n]*((?:[-−]\s*)?(?:₹\s*)?\(?[\d,]+\.\d{2}\)?(?:\s*(?:CR|DR))?)',
     caseSensitive: false,
     multiLine: true,
   );
@@ -75,8 +75,16 @@ class StatementTextParser {
     }
 
     final bankDetection = bankDetector.detect(normalizedText);
-    final opening = _firstMoney(_openingBalance, normalizedText);
-    final declaredClosing = _firstMoney(_closingBalance, normalizedText);
+    final opening = _firstMoney(
+      _openingBalance,
+      normalizedText,
+      signedBalance: true,
+    );
+    final declaredClosing = _firstMoney(
+      _closingBalance,
+      normalizedText,
+      signedBalance: true,
+    );
     final periodMatch = _period.firstMatch(normalizedText);
     final warnings = <ParseWarning>[];
     final candidates = _extractCandidates(normalizedText);
@@ -185,6 +193,8 @@ class StatementTextParser {
         'The extracted debit and credit totals do not match the statement summary.',
       if (declaredTotalsStatus == _DeclaredTotalsStatus.malformed)
         'The statement total line could not be read completely.',
+      if (declaredTotalsStatus == _DeclaredTotalsStatus.unordered)
+        'The debit and credit order of the statement total columns could not be determined.',
     ];
     if (reconciliationIssues.isNotEmpty) {
       warnings.add(
@@ -211,7 +221,8 @@ class StatementTextParser {
           (matchRatio * 0.6) +
           (equationMatches &&
                   declaredTotalsStatus != _DeclaredTotalsStatus.mismatched &&
-                  declaredTotalsStatus != _DeclaredTotalsStatus.malformed
+                  declaredTotalsStatus != _DeclaredTotalsStatus.malformed &&
+                  declaredTotalsStatus != _DeclaredTotalsStatus.unordered
               ? 0.2
               : 0),
     );
@@ -219,7 +230,8 @@ class StatementTextParser {
         hasCompleteEquation &&
         equationMatches &&
         declaredTotalsStatus != _DeclaredTotalsStatus.mismatched &&
-        declaredTotalsStatus != _DeclaredTotalsStatus.malformed;
+        declaredTotalsStatus != _DeclaredTotalsStatus.malformed &&
+        declaredTotalsStatus != _DeclaredTotalsStatus.unordered;
     final requiresReview =
         !reconciliationVerified ||
         warnings.any(
@@ -358,11 +370,16 @@ class StatementTextParser {
     final matches = _money.allMatches(content).toList(growable: false);
     if (matches.length < 2) return null;
 
-    final values = matches
+    final amountValues = matches
+        .take(matches.length - 1)
         .map((match) => _parsePaise(match.group(0)!))
         .whereType<int>()
         .toList(growable: false);
-    if (values.length < 2) return null;
+    final balancePaise = _parsePaise(
+      matches.last.group(0)!,
+      signedBalance: true,
+    );
+    if (amountValues.isEmpty || balancePaise == null) return null;
 
     final description = content
         .substring(0, matches.first.start)
@@ -375,8 +392,8 @@ class StatementTextParser {
     return _CandidateRow(
       date: date,
       description: description,
-      amountCandidatesPaise: values.sublist(0, values.length - 1),
-      balancePaise: values.last,
+      amountCandidatesPaise: amountValues,
+      balancePaise: balancePaise,
       rawContent: content,
     );
   }
@@ -438,9 +455,11 @@ class StatementTextParser {
     return TransactionDirection.debit;
   }
 
-  int? _firstMoney(RegExp pattern, String text) {
+  int? _firstMoney(RegExp pattern, String text, {bool signedBalance = false}) {
     final match = pattern.firstMatch(text);
-    return match == null ? null : _parsePaise(match.group(1)!);
+    return match == null
+        ? null
+        : _parsePaise(match.group(1)!, signedBalance: signedBalance);
   }
 
   _DeclaredTotalsStatus _declaredTotalsStatus(
@@ -458,21 +477,55 @@ class StatementTextParser {
     if (values.length < 2) return _DeclaredTotalsStatus.malformed;
     final first = values[values.length - 2];
     final second = values.last;
-    return (first == debits && second == credits) ||
-            (first == credits && second == debits)
+    final order = _detectTotalColumnOrder(text);
+    if (order == null) return _DeclaredTotalsStatus.unordered;
+    final expected = order == _TotalColumnOrder.debitCredit
+        ? (debits, credits)
+        : (credits, debits);
+    return first == expected.$1 && second == expected.$2
         ? _DeclaredTotalsStatus.matched
         : _DeclaredTotalsStatus.mismatched;
   }
 
-  static int? _parsePaise(String value) {
-    final negative = value.contains('(') && value.contains(')');
+  _TotalColumnOrder? _detectTotalColumnOrder(String text) {
+    for (final line in text.split('\n')) {
+      final upper = line.toUpperCase();
+      if (!upper.contains('BALANCE')) continue;
+      final debitIndexes = [
+        upper.indexOf('DEBIT'),
+        upper.indexOf('WITHDRAWAL'),
+        upper.indexOf('WITHDRAWALS'),
+      ].where((index) => index >= 0);
+      final creditIndexes = [
+        upper.indexOf('CREDIT'),
+        upper.indexOf('DEPOSIT'),
+        upper.indexOf('DEPOSITS'),
+      ].where((index) => index >= 0);
+      if (debitIndexes.isEmpty || creditIndexes.isEmpty) continue;
+      return debitIndexes.reduce(min) < creditIndexes.reduce(min)
+          ? _TotalColumnOrder.debitCredit
+          : _TotalColumnOrder.creditDebit;
+    }
+    return null;
+  }
+
+  static int? _parsePaise(String value, {bool signedBalance = false}) {
+    final suffix = RegExp(
+      r'\b(DR|CR)$',
+      caseSensitive: false,
+    ).firstMatch(value.trim())?.group(1)?.toUpperCase();
+    final leadingNegative = RegExp(r'^\s*[-−]').hasMatch(value);
+    final negative =
+        (value.contains('(') && value.contains(')')) ||
+        leadingNegative ||
+        (signedBalance && suffix == 'DR');
     final numeric = value
-        .replaceAll(RegExp(r'[₹,\s()]'), '')
+        .replaceAll(RegExp(r'[₹,\s()−-]'), '')
         .replaceAll(RegExp(r'(?:CR|DR)$', caseSensitive: false), '');
     final amount = double.tryParse(numeric);
     if (amount == null) return null;
     final paise = (amount * 100).round();
-    return negative ? -paise : paise;
+    return signedBalance && negative ? -paise : paise;
   }
 
   static DateTime? _parseDate(String value) {
@@ -563,4 +616,12 @@ class _InferredTransaction {
   final bool balanceMatched;
 }
 
-enum _DeclaredTotalsStatus { unavailable, matched, mismatched, malformed }
+enum _DeclaredTotalsStatus {
+  unavailable,
+  matched,
+  mismatched,
+  malformed,
+  unordered,
+}
+
+enum _TotalColumnOrder { debitCredit, creditDebit }

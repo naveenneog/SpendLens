@@ -310,7 +310,9 @@ class _TransactionTile extends StatelessWidget {
             children: [
               AmountText(
                 paise: transaction.amountPaise,
-                color: isCredit ? AppTheme.success : scheme.onSurface,
+                color: isCredit
+                    ? AppTheme.successFor(Theme.of(context).brightness)
+                    : scheme.onSurface,
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               Text(

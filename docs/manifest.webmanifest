@@ -1,0 +1,16 @@
+{
+  "name": "SpendLens",
+  "short_name": "SpendLens",
+  "description": "Private, zero-retention bank statement analysis in your browser.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#b31413",
+  "icons": [
+    {
+      "src": "assets/spendlens.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

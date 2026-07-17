@@ -129,7 +129,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'SpendLens 0.1.0 · Offline deterministic analysis',
+                    'SpendLens 0.2.0 · Offline deterministic analysis',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

@@ -83,6 +83,7 @@ class TransactionCategorizer {
         'BLINKIT',
         'ZEPTO',
         'GROCERY',
+        'MART',
         'SUPERMARKET',
         'HYPERMARKET',
         'KISANSHOP',

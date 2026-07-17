@@ -236,7 +236,11 @@ class _SummaryPanel extends StatelessWidget {
           final itemWidth = (constraints.maxWidth - (columns - 1)) / columns;
           final items = [
             ('Total spent', statement.totalDebitsPaise, scheme.onSurface),
-            ('Total received', statement.totalCreditsPaise, AppTheme.success),
+            (
+              'Total received',
+              statement.totalCreditsPaise,
+              AppTheme.successFor(Theme.of(context).brightness),
+            ),
             (
               'Opening balance',
               statement.openingBalancePaise,

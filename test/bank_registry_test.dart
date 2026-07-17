@@ -64,6 +64,18 @@ void main() {
         expect(bank?.statusNote, contains('24 April 2026'));
       },
     );
+
+    test('detects the current and former Slice Small Finance Bank names', () {
+      const detector = BankDetector();
+      expect(
+        detector.detect('Slice Small Finance Bank Limited statement').bank?.id,
+        'north-east-small-finance-bank',
+      );
+      expect(
+        detector.detect('North East Small Finance Bank statement').bank?.id,
+        'north-east-small-finance-bank',
+      );
+    });
   });
 
   group('BankDetector', () {

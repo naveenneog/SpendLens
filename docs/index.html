@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#b31413">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests"
+    >
+    <meta
+      name="description"
+      content="Analyze Indian bank statement PDFs privately in your browser. No upload, no account, no persistent storage, no LLM."
+    >
+    <title>SpendLens — private statement analysis</title>
+    <link rel="icon" href="assets/spendlens.png" type="image/png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to statement analysis</a>
+
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="SpendLens home">
+        <img src="assets/spendlens.png" width="44" height="44" alt="">
+        <span>SpendLens</span>
+      </a>
+      <div class="topbar-actions">
+        <span class="privacy-state">
+          <span class="privacy-dot" aria-hidden="true"></span>
+          No upload
+        </span>
+        <button id="clear-button" class="button button-secondary" type="button" hidden>
+          Clear statement
+        </button>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section id="start-view" class="start-layout" aria-labelledby="start-title">
+        <div class="start-copy">
+          <div class="mark" aria-hidden="true">
+            <img src="assets/spendlens.png" width="72" height="72" alt="">
+          </div>
+          <h1 id="start-title">Your statement. Your device. Nothing retained.</h1>
+          <p class="lead">
+            Turn a text-based Indian bank PDF into reconciled totals, categories,
+            daily trends, and searchable transactions. The file is processed only
+            inside this browser tab.
+          </p>
+
+          <div class="privacy-evidence" aria-label="Privacy guarantees">
+            <div>
+              <strong>Network locked</strong>
+              <span>The page can load only its own static files.</span>
+            </div>
+            <div>
+              <strong>Zero persistent storage</strong>
+              <span>No cookies, local storage, IndexedDB, account, or analytics.</span>
+            </div>
+            <div>
+              <strong>Clear on demand</strong>
+              <span>Remove the active analysis immediately, or close the tab.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="import-panel">
+          <div id="drop-zone" class="drop-zone">
+            <span class="drop-icon" aria-hidden="true">PDF</span>
+            <strong>Choose or drop a bank statement</strong>
+            <span>Text-based PDF · maximum 25 MB</span>
+            <button id="choose-pdf-button" class="button button-primary" type="button">
+              Choose PDF
+            </button>
+          </div>
+          <input id="pdf-input" type="file" accept="application/pdf,.pdf" tabindex="-1">
+          <button id="sample-button" class="button button-secondary" type="button">
+            Try synthetic sample
+          </button>
+          <p class="retention-note">
+            Analysis auto-clears after 15 minutes of inactivity. Passwords are used
+            only to unlock the selected PDF and are never retained.
+          </p>
+          <details>
+            <summary>Bank coverage</summary>
+            <p>
+              Detects <strong id="bank-count">78</strong> RBI-listed scheduled retail
+              banks. Unfamiliar layouts are marked <em>Needs review</em> rather than
+              accepted silently.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <section id="processing-view" class="state-view" aria-live="polite" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <h2 id="processing-title">Reading statement locally…</h2>
+        <p id="processing-detail">Nothing is uploaded.</p>
+      </section>
+
+      <section id="error-view" class="state-view" role="alert" hidden>
+        <div class="state-icon error-icon" aria-hidden="true">!</div>
+        <h2>We could not read this statement</h2>
+        <p id="error-message"></p>
+        <div class="state-actions">
+          <button id="error-choose-button" class="button button-primary" type="button">
+            Choose another PDF
+          </button>
+          <button id="error-reset-button" class="button button-secondary" type="button">
+            Return to start
+          </button>
+        </div>
+      </section>
+
+      <section id="dashboard-view" class="dashboard" hidden>
+        <div class="analysis-heading">
+          <div>
+            <p id="analysis-file" class="file-name"></p>
+            <h1 id="analysis-bank" tabindex="-1"></h1>
+            <p id="analysis-period" class="analysis-meta"></p>
+          </div>
+          <span id="quality-badge" class="quality-badge"></span>
+        </div>
+
+        <div class="memory-notice">
+          <div>
+            <strong>Active only in this tab</strong>
+            <span id="auto-clear-status">Auto-clears after 15 minutes of inactivity.</span>
+          </div>
+          <button id="inline-clear-button" class="button button-secondary" type="button">
+            Clear now
+          </button>
+        </div>
+
+        <div id="warning-list" class="warning-list" hidden></div>
+
+        <dl class="metrics" aria-label="Statement summary">
+          <div>
+            <dt>Total spent</dt>
+            <dd id="metric-spent"></dd>
+          </div>
+          <div>
+            <dt>Total received</dt>
+            <dd id="metric-received" class="positive"></dd>
+          </div>
+          <div>
+            <dt>Opening balance</dt>
+            <dd id="metric-opening"></dd>
+          </div>
+          <div>
+            <dt>Closing balance</dt>
+            <dd id="metric-closing"></dd>
+          </div>
+        </dl>
+
+        <div class="analysis-grid">
+          <section class="analysis-section" aria-labelledby="category-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="category-title">Spend by category</h2>
+                <p>Debits grouped by their current category.</p>
+              </div>
+            </div>
+            <div id="category-chart" class="category-chart"></div>
+          </section>
+
+          <section class="analysis-section" aria-labelledby="daily-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="daily-title">Daily spend</h2>
+                <p id="daily-summary"></p>
+              </div>
+            </div>
+            <div id="daily-chart" class="daily-chart"></div>
+          </section>
+        </div>
+
+        <section class="analysis-section" aria-labelledby="large-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="large-title">Large spends</h2>
+              <p>Debits of ₹5,000 or more.</p>
+            </div>
+          </div>
+          <div id="large-spends" class="large-spends"></div>
+        </section>
+
+        <section class="transactions-section" aria-labelledby="transactions-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="transactions-title">Transactions</h2>
+              <p id="transaction-count"></p>
+            </div>
+          </div>
+
+          <div class="transaction-controls">
+            <label>
+              <span>Search</span>
+              <input id="search-input" type="search" placeholder="Payee or description" autocomplete="off">
+            </label>
+            <label>
+              <span>Category</span>
+              <select id="category-filter"></select>
+            </label>
+            <label>
+              <span>Direction</span>
+              <select id="direction-filter">
+                <option value="all">All</option>
+                <option value="debit">Spent</option>
+                <option value="credit">Received</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Payee</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Direction</th>
+                  <th scope="col" class="numeric">Amount</th>
+                  <th scope="col" class="numeric">Balance</th>
+                </tr>
+              </thead>
+              <tbody id="transaction-body"></tbody>
+            </table>
+          </div>
+          <p id="no-results" class="no-results" hidden>No transactions match these filters.</p>
+        </section>
+      </section>
+    </main>
+
+    <footer>
+      <span>SpendLens · deterministic, on-device analysis</span>
+      <a href="https://github.com/naveenneog/SpendLens">Source code</a>
+    </footer>
+
+    <dialog id="password-dialog" aria-labelledby="password-title">
+      <form id="password-form" method="dialog">
+        <h2 id="password-title">Unlock statement</h2>
+        <p id="password-message">
+          Enter the PDF password. It is passed directly to PDF.js in memory and cleared immediately.
+        </p>
+        <label>
+          <span>PDF password</span>
+          <input id="password-input" type="password" autocomplete="off" required>
+        </label>
+        <div class="dialog-actions">
+          <button id="password-cancel" class="button button-secondary" type="button">Cancel</button>
+          <button class="button button-primary" type="submit">Unlock</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="live-region" class="sr-only" aria-live="polite"></div>
+
+    <noscript>
+      <div class="noscript">SpendLens requires JavaScript to read PDFs locally in your browser.</div>
+    </noscript>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

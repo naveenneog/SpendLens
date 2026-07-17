@@ -4,7 +4,7 @@
 
 SpendLens is a privacy-first Flutter app in `C:\Users\navg\DailyApps\SpendLens`. It analyzes Indian bank-statement PDFs entirely on-device without bank credentials, cloud uploads, analytics, LLMs, or a remote parser.
 
-Current version: `0.1.0+1`
+Current version: `0.2.0+2`
 
 Read these files before changing the product:
 
@@ -18,10 +18,56 @@ Read these files before changing the product:
 - Flutter 3.44.4 / Dart 3.12.2
 - Android and iOS targets generated
 - Android debug APK builds and runs
+- GitHub Pages source lives in `docs/` and performs zero-retention, in-browser PDF analysis
 - Manual Android validation used an uncommitted local Axis PDF and reconciled exactly with its source statement. No statement file, account identifier, transaction description, or financial amount is stored in this repository.
-- Automated suite: 35 parser, bank registry, categorization, SQLite, controller, privacy, concurrency, and widget tests
-- Release APK: `artifacts\SpendLens-v0.1.0.apk`
-- Release SHA-256: `766590E5794ACE9C290C1B9586EECD34A4C22B5D9BB7ECDA7A8D676ADF8B67AC`
+- Automated suite: 40 parser, bank registry, categorization, SQLite, controller, privacy, concurrency, and widget tests
+- Release APK: `artifacts\SpendLens-v0.2.0.apk`
+- Release SHA-256: `674D360C19FFCE5CFE33BAD2CE0F313347D6725869046A2FBEE4780A4C3159CE`
+
+## Restart handoff — 17 July 2026
+
+Current branch: `feature/github-pages`
+
+Completed and ready to commit:
+
+- `docs/` is a responsive GitHub Pages analyzer with self-hosted PDF.js.
+- Browser analysis uses no cookies, local/session storage, IndexedDB, service worker, analytics, external runtime assets, or authored network requests.
+- CSP uses `connect-src 'none'`; users can clear rendered/model/byte data immediately; analysis auto-clears after 15 minutes of inactivity.
+- Browser QA passed with synthetic data, the uncommitted local Axis PDF (83 transactions), encrypted PDF wrong/correct password flows, clear-DOM checks, zero browser storage, zero external requests, keyboard file selection, mobile layout, and 200% text reflow.
+- Both Dart and browser parsers now preserve `DR`, leading-minus, and zero-crossing overdraft balances and validate declared total column order.
+- The RBI registry now uses the current `Slice Small Finance Bank Limited` name with former North East Small Finance Bank aliases.
+- APK dark-theme primary foreground and filled-button colors are separated for contrast.
+- Fully synthetic plain/encrypted PDF fixtures and `tool/emulator_smoke.ps1` are present.
+- Release build succeeded after these changes; the v0.2 APK and checksum are recorded above.
+
+Validation completed immediately before restart:
+
+```text
+flutter test: 40 passed
+flutter analyze: no issues
+node tool/verify_web_privacy.mjs: passed
+flutter build apk --release: passed
+Playwright browser QA: passed, 0 page errors, 0 console errors, 0 external requests, 0 persistent storage
+```
+
+Remaining after restart:
+
+1. Reboot/repair the Android emulator, then rerun `.\tool\emulator_smoke.ps1`. Repeated DocumentsUI testing corrupted the emulator `/sdcard` FUSE mount; a reboot was started. Earlier smoke attempts successfully reached onboarding, native picker, verified import review, and the dashboard before emulator instability.
+2. Review screenshots under `build\emulator-smoke\` and confirm the launcher/splash logo.
+3. Commit and merge `feature/github-pages`.
+4. Create public repo `github.com/naveenneog/SpendLens`, push `main`, enable GitHub Pages from `/docs`, upload `artifacts\SpendLens-v0.2.0.apk` to release `v0.2.0`, and verify the live URL.
+5. Update this file with the GitHub Pages/release URLs and final emulator result.
+
+Useful restart commands:
+
+```powershell
+Set-Location "C:\Users\navg\DailyApps\SpendLens"
+git status
+node tool\verify_web_privacy.mjs
+& "C:\Users\navg\flutter\bin\flutter.bat" test
+& "C:\Users\navg\flutter\bin\flutter.bat" analyze
+& .\tool\emulator_smoke.ps1
+```
 
 ## Architecture
 

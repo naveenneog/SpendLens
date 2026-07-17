@@ -177,9 +177,16 @@ class QualityBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final (color, icon) = switch (quality) {
-      ParseQuality.verified => (AppTheme.success, Icons.verified_outlined),
-      ParseQuality.needsReview => (AppTheme.warning, Icons.rule_rounded),
+      ParseQuality.verified => (
+        AppTheme.successFor(brightness),
+        Icons.verified_outlined,
+      ),
+      ParseQuality.needsReview => (
+        AppTheme.warningFor(brightness),
+        Icons.rule_rounded,
+      ),
       ParseQuality.incomplete => (scheme.error, Icons.error_outline_rounded),
     };
     return Semantics(

@@ -266,7 +266,7 @@ class ImportReviewScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 _ReviewNotice(
                   icon: Icons.history_rounded,
-                  color: AppTheme.warning,
+                  color: AppTheme.warningFor(Theme.of(context).brightness),
                   title: 'Historical bank licence',
                   message: analysis.bank!.statusNote!,
                 ),
@@ -480,7 +480,9 @@ class _ReviewTransaction extends StatelessWidget {
           trailing: AmountText(
             paise: transaction.amountPaise,
             semanticPrefix: transaction.direction.label,
-            color: isDebit ? scheme.onSurface : AppTheme.success,
+            color: isDebit
+                ? scheme.onSurface
+                : AppTheme.successFor(Theme.of(context).brightness),
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ),

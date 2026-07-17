@@ -52,7 +52,7 @@ Playwright browser QA: passed, 0 page errors, 0 console errors, 0 external reque
 
 Remaining after restart:
 
-1. Reboot/repair the Android emulator, then rerun `.\tool\emulator_smoke.ps1`. Repeated DocumentsUI testing corrupted the emulator `/sdcard` FUSE mount; a reboot was started. Earlier smoke attempts successfully reached onboarding, native picker, verified import review, and the dashboard before emulator instability.
+1. Cold-boot or recreate the Android emulator, then rerun `.\tool\emulator_smoke.ps1`. Repeated DocumentsUI testing corrupted the emulator `/sdcard` FUSE mount, and `adb reboot` did not finish booting. Earlier smoke attempts successfully reached onboarding, native picker, verified import review, and the dashboard before emulator instability.
 2. Review screenshots under `build\emulator-smoke\` and confirm the launcher/splash logo.
 3. Commit and merge `feature/github-pages`.
 4. Create public repo `github.com/naveenneog/SpendLens`, push `main`, enable GitHub Pages from `/docs`, upload `artifacts\SpendLens-v0.2.0.apk` to release `v0.2.0`, and verify the live URL.

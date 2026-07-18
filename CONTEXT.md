@@ -23,10 +23,40 @@ Read these files before changing the product:
 - Automated suite: 40 parser, bank registry, categorization, SQLite, controller, privacy, concurrency, and widget tests
 - Release APK: `artifacts\SpendLens-v0.2.0.apk`
 - Release SHA-256: `674D360C19FFCE5CFE33BAD2CE0F313347D6725869046A2FBEE4780A4C3159CE`
+- Published live: public repository, GitHub Pages analyzer, and the v0.2.0 APK release (URLs in the publish handoff below)
+
+## Publish handoff — 18 July 2026
+
+Everything from the restart handoff below is complete. SpendLens v0.2.0 is published.
+
+Live links:
+
+- Repository: <https://github.com/naveenneog/SpendLens>
+- GitHub Pages analyzer: <https://naveenneog.github.io/SpendLens/>
+- Release: <https://github.com/naveenneog/SpendLens/releases/tag/v0.2.0>
+
+Completed after restart:
+
+1. Reran `.\tool\emulator_smoke.ps1` against `emulator-5554`: passed end to end (onboarding, native picker, `Verified` import review, dashboard totals `₹26,200.00` spent / `₹98,800.00` closing, transactions, complete data deletion, and cleared-state relaunch). Screenshots saved under `build\emulator-smoke\`.
+2. Reviewed screenshots; launcher/splash logo, privacy notice, and Indian-grouped totals confirmed.
+3. `feature/github-pages` is merged into `main` (merge commit `2521cc4`).
+4. Created the public repository, pushed `main`, enabled GitHub Pages from `/docs` (build status `built`), and created release `v0.2.0` with the APK attached. The uploaded APK SHA-256 matches the recorded checksum.
+5. Verified live: Pages returns HTTP 200 with title "SpendLens — private statement analysis"; the release APK download returns HTTP 200 as `application/vnd.android.package-archive`.
+
+Validation rerun on 18 July 2026:
+
+```text
+flutter test: 40 passed
+flutter analyze: no issues
+node tool/verify_web_privacy.mjs: passed
+tool/emulator_smoke.ps1: passed (emulator-5554)
+```
+
+Next work is under "Next highest-value work" at the end of this file.
 
 ## Restart handoff — 17 July 2026
 
-Current branch: `feature/github-pages`
+Current branch: `main` (`feature/github-pages` merged via `2521cc4`)
 
 Completed and ready to commit:
 
@@ -50,13 +80,13 @@ flutter build apk --release: passed
 Playwright browser QA: passed, 0 page errors, 0 console errors, 0 external requests, 0 persistent storage
 ```
 
-Remaining after restart:
+Remaining after restart (all resolved 18 July 2026 — see the publish handoff above):
 
-1. Cold-boot or recreate the Android emulator, then rerun `.\tool\emulator_smoke.ps1`. Repeated DocumentsUI testing corrupted the emulator `/sdcard` FUSE mount, and `adb reboot` did not finish booting. Earlier smoke attempts successfully reached onboarding, native picker, verified import review, and the dashboard before emulator instability.
-2. Review screenshots under `build\emulator-smoke\` and confirm the launcher/splash logo.
-3. Commit and merge `feature/github-pages`.
-4. Create public repo `github.com/naveenneog/SpendLens`, push `main`, enable GitHub Pages from `/docs`, upload `artifacts\SpendLens-v0.2.0.apk` to release `v0.2.0`, and verify the live URL.
-5. Update this file with the GitHub Pages/release URLs and final emulator result.
+1. Cold-boot or recreate the Android emulator, then rerun `.\tool\emulator_smoke.ps1`. Repeated DocumentsUI testing corrupted the emulator `/sdcard` FUSE mount, and `adb reboot` did not finish booting. Earlier smoke attempts successfully reached onboarding, native picker, verified import review, and the dashboard before emulator instability. (Done: the running `emulator-5554` completed the full smoke on the first attempt.)
+2. Review screenshots under `build\emulator-smoke\` and confirm the launcher/splash logo. (Done.)
+3. Commit and merge `feature/github-pages`. (Done: merged as `2521cc4`.)
+4. Create public repo `github.com/naveenneog/SpendLens`, push `main`, enable GitHub Pages from `/docs`, upload `artifacts\SpendLens-v0.2.0.apk` to release `v0.2.0`, and verify the live URL. (Done.)
+5. Update this file with the GitHub Pages/release URLs and final emulator result. (Done.)
 
 Useful restart commands:
 

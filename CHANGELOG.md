@@ -2,6 +2,22 @@
 
 All notable changes and implementation decisions are recorded here.
 
+## 0.2.0 published - 2026-07-18
+
+### Released
+
+- Reran the Android emulator smoke on `emulator-5554`: passed end to end (onboarding, native picker, `Verified` reconciliation, dashboard totals `₹26,200.00` spent / `₹98,800.00` closing, transactions, complete data deletion, and cleared-state relaunch).
+- Reconfirmed `flutter test` (40 passed), `flutter analyze` (no issues), and `node tool/verify_web_privacy.mjs` (passed) on the published tree.
+- Created the public repository `github.com/naveenneog/SpendLens` and pushed `main`.
+- Enabled GitHub Pages from `/docs`; the zero-retention browser analyzer is live at <https://naveenneog.github.io/SpendLens/>.
+- Published release `v0.2.0` with `SpendLens-v0.2.0.apk`; the uploaded APK SHA-256 matches the recorded `674D360C19FFCE5CFE33BAD2CE0F313347D6725869046A2FBEE4780A4C3159CE`.
+- Verified the live Pages URL (HTTP 200, title "SpendLens — private statement analysis") and the release APK download (HTTP 200, `application/vnd.android.package-archive`).
+
+### Notes
+
+- A full git-history secret scan found no real credentials — only the intentional synthetic fixture passwords in `tool/generate_synthetic_statements.py`.
+- `artifacts/` is gitignored, so the APK ships via the GitHub release rather than the repository tree. The two synthetic PDF fixtures remain the only tracked binaries.
+
 ## 0.2.0 - 2026-07-17
 
 ### Added
